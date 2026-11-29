@@ -550,6 +550,77 @@ h2.eyebrow { font-family: var(--mono); font-size: 11px; line-height: 1.4; letter
 .foot-note a { color: var(--ink); text-underline-offset: 3px; white-space: nowrap; }
 .foot-nav { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* ---------- Rechtliche Seiten und 404 ---------- */
+
+.sub .rail { animation: none; }
+.doc-head {
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 40px;
+  min-height: clamp(260px, 30vw, 380px);
+  padding: clamp(18px, 2.6vw, 36px);
+  border-radius: 32px;
+  background: var(--stage);
+}
+.doc-band {
+  position: absolute; z-index: -1;
+  top: -18%; right: -14%; width: min(1100px, 92%); aspect-ratio: 1300 / 640;
+  background: url('../img/chromband.webp') no-repeat 0 0 / 100% auto;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 42%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 42%);
+  opacity: 0.9;
+}
+.doc-back { align-self: flex-start; gap: 8px; background: rgba(10, 10, 11, 0.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.doc-title { max-width: 40em; }
+.doc-title h1 { font-size: clamp(30px, 4.4vw, 60px); }
+.doc-note { margin-top: 14px; max-width: 32em; font-size: 16px; line-height: 1.6; color: var(--muted); }
+
+.doc { display: flex; flex-direction: column; gap: 28px; padding: clamp(22px, 3vw, 48px); }
+.doc-h {
+  font-family: var(--mono); font-size: 11px; line-height: 1.4; font-weight: 400;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+}
+.doc-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: -12px 0 0; }
+.doc-fact { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px; border-radius: 18px; background: var(--raised); }
+.doc-fact dt { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.doc-fact dd { margin: 0; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+.doc-fact a, .doc-text a, .doc-addr a { color: var(--ink); text-underline-offset: 3px; }
+
+.doc-lead { max-width: 44em; font-size: clamp(18px, 1.6vw, 22px); line-height: 1.5; font-weight: 300; }
+.doc-text { display: flex; flex-direction: column; gap: 14px; max-width: 44em; }
+.doc-text p { font-size: 16px; line-height: 1.7; color: #C9C9CF; }
+.doc-text .doc-h { margin-top: 18px; }
+.doc-text > .doc-h:first-child { margin-top: 0; }
+.doc-list { counter-reset: abschnitt; gap: 0; padding: 0; }
+.doc-list > li { counter-increment: abschnitt; display: flex; flex-direction: column; gap: 12px; padding: 26px 0; border-top: 1px solid var(--line); }
+.doc-list > li:first-child { padding-top: 0; border-top: 0; }
+.doc-list .doc-h { margin-top: 0; }
+.doc-list .doc-h::before { content: counter(abschnitt, decimal-leading-zero) "  "; color: var(--accent); }
+.doc-addr { font-size: 17px; line-height: 1.6; color: var(--ink) !important; }
+.doc-strong { color: var(--ink) !important; }
+.doc-date { font-family: var(--mono); font-size: 12px !important; letter-spacing: 0.06em; color: var(--muted) !important; }
+
+.enc { display: inline; }
+.enc-svg { display: inline-block; vertical-align: -0.27em; fill: currentColor; max-width: 100%; }
+
+.doc-404 { align-items: flex-start; }
+.doc-big { font-family: var(--display); font-size: clamp(96px, 18vw, 220px); line-height: 0.9; font-weight: 500; letter-spacing: -0.04em; }
+.doc-text-l { max-width: 30em; font-size: 18px; line-height: 1.6; color: var(--muted); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .doc-head { animation: fade 1s ease 0.05s backwards; }
+  .doc-title { animation: rise 1s var(--ease) 0.25s backwards; }
+  .doc { animation: rise 1s var(--ease) 0.4s backwards; }
+}
+
+@media (max-width: 900px) {
+  .doc-facts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .doc-text p { -webkit-hyphens: auto; hyphens: auto; }
+  .doc-head { min-height: 300px; border-radius: 28px; }
+  .doc-band { top: 6%; right: -40%; width: 150%; }
+}
+
 /* ---------- Bewegung ---------- */
 
 @keyframes rise { from { opacity: 0; transform: translate3d(0, 24px, 0); } }
@@ -674,6 +745,6 @@ h2.eyebrow { font-family: var(--mono); font-size: 11px; line-height: 1.4; letter
 }
 
 @media print {
-  .rail, .hero-band, .skip { display: none; }
+  .rail, .hero-band, .skip, .doc-band, .doc-back { display: none; }
   .page { display: block; }
 }
