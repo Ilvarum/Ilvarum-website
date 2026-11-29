@@ -37,6 +37,7 @@
     'const float PI = 3.14159265359;',
     'const float RHO = 0.30;',   // Dicke des Bands im Verhältnis zur Breite
     'const float IR2 = 11.1111;', // 1 / RHO^2
+    'const float FOOT = 1.0;',    // Breite des Filters in Bildpunkten
 
     'float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
 
@@ -57,9 +58,25 @@
     '  return (p.y - yc) * inversesqrt(1.0 + m * m) / h;',
     '}',
 
-    'vec3 envAt(float up, float fb){',
+    /* Die Umgebung liegt in zehn Schärfestufen vor (Zeilen 0-9 hinten, 10-19 vorn).
+       lv wählt die Stufe passend zu dem Winkelbereich, den ein Bildpunkt abdeckt. */
+    'vec3 envRow(float u, float row){ return texture2D(uEnv, vec2(u, (row + 0.5) / 20.0)).rgb; }',
+    'vec3 envAt(float up, float fb, float lv){',
     '  float u = asin(clamp(up, -1.0, 1.0)) / PI + 0.5;',
-    '  return texture2D(uEnv, vec2(u, mix(0.25, 0.75, fb))).rgb;',
+    '  float l = clamp(lv, 0.0, 9.0);',
+    '  return mix(envRow(u, l), envRow(u, 10.0 + l), fb);',
+    '}',
+
+    /* Normale im Querschnitt: sichtbarer Punkt auf der verdrehten Ellipse. */
+    'vec2 secNormal(float k, float ct, float st, float hn){',
+    '  float dn = clamp(k, -0.998, 0.998) * hn;',
+    '  float qa = st * st + ct * ct * IR2;',
+    '  float qb = dn * ct * st * (1.0 - IR2);',
+    '  float qc = dn * dn * (ct * ct + st * st * IR2) - 1.0;',
+    '  float v = (-qb + sqrt(max(qb * qb - qa * qc, 0.0))) / qa;',
+    '  float ex = dn * ct + v * st;',
+    '  float ey = -dn * st + v * ct;',
+    '  return normalize(vec2(ex * ct - ey * st * IR2, ex * st + ey * ct * IR2));',
     '}',
 
     'vec4 band(vec2 p, float x0, float x1, float cy, float amp, float decay, float cycles, float phase, float w0, float w1, float twist, float tw0, float dim, float taper, float aa){',
@@ -71,16 +88,13 @@
     '  cover *= 1.0 - smoothstep(uReveal - 0.06, uReveal, t);',
     '  if (cover <= 0.0) return vec4(0.0);',
 
-    /* Sichtbarer Punkt auf der verdrehten Ellipse und seine Normale. */
+    /* Normale am Punkt und einen Bildpunkt weiter zur Bandmitte. Ihr Abstand sagt,
+       wie stark sich die Spiegelung innerhalb eines Bildpunkts dreht; an den Rändern
+       und an dünnen Stellen ist das viel, dort wird weicher gefiltert. */
     '  float ct = cos(th), st = sin(th);',
-    '  float dn = clamp(k, -0.998, 0.998) * hn;',
-    '  float qa = st * st + ct * ct * IR2;',
-    '  float qb = dn * ct * st * (1.0 - IR2);',
-    '  float qc = dn * dn * (ct * ct + st * st * IR2) - 1.0;',
-    '  float v = (-qb + sqrt(max(qb * qb - qa * qc, 0.0))) / qa;',
-    '  float ex = dn * ct + v * st;',
-    '  float ey = -dn * st + v * ct;',
-    '  vec2 nn = normalize(vec2(ex * ct - ey * st * IR2, ex * st + ey * ct * IR2));',
+    '  vec2 nn = secNormal(k, ct, st, hn);',
+    '  float dk = aa / (1.25 * h) * (k < 0.0 ? -1.0 : 1.0);',
+    '  float da = min(length(nn - secNormal(k - dk, ct, st, hn)) * FOOT, 2.0);',
 
     /* Langsame Wellen auf der Oberfläche: sie kippen die Normale leicht. */
     '  float tilt = 0.16 * sin(p.x * 0.0105 + uTime * 0.42 + 1.9 * k) + 0.07 * sin(p.x * 0.0230 - uTime * 0.31 + 1.3);',
@@ -98,11 +112,15 @@
     '  float rot = 0.50 * toL.x;',
     '  float up = dot(r.xy, vec2(sin(rot), -cos(rot))) + 0.16 * toL.y * (1.0 - abs(r.y));',
     '  float fb = smoothstep(-0.45, 0.25, r.z);',
-    '  vec3 c = envAt(up, fb) * dim;',
+    '  vec3 c = envAt(up, fb, log2(max(da * 1303.8, 1.0))) * dim;',
 
+    /* Glanzlicht: je breiter der Winkelbereich im Bildpunkt, desto breiter und
+       flacher die Spitze, bei gleicher Lichtmenge. */
     '  vec3 l = normalize(vec3(uLight - p, 260.0));',
     '  float nh = max(dot(n, normalize(l + vec3(0.0, 0.0, 1.0))), 0.0);',
-    '  c += (pow(nh, 180.0) * 1.10 + pow(nh, 22.0) * 0.12) * (0.35 + 0.65 * dim);',
+    '  float v2 = da * da / 12.0;',
+    '  float s1 = 1.0 / (1.0 / 180.0 + v2), s2 = 1.0 / (1.0 / 22.0 + v2);',
+    '  c += (pow(nh, s1) * 1.10 * sqrt(s1 / 180.0) + pow(nh, s2) * 0.12 * sqrt(s2 / 22.0)) * (0.35 + 0.65 * dim);',
     /* Lichtkante an der Spitze, solange das Band einläuft. */
     '  float tip = 1.0 - smoothstep(0.0, 0.10, uReveal - t);',
     '  c += tip * tip * 0.9 * step(uReveal, 1.19);',
@@ -152,7 +170,11 @@
   /* Form der beiden Bänder in Einheiten der Zeichenfläche. */
   var FRONT = { x0: -200, x1: 1060, cy: 245, amp: 165, decay: 1.75, cycles: 1.75, phase: 0.9, w0: 320, w1: 3, twist: 1.45, tw0: -0.35, dim: 1.0, taper: 0.7 };
   var BACK = { x0: -160, x1: 1100, cy: 300, amp: 125, decay: 1.25, cycles: 1.45, phase: 2.7, w0: 190, w1: 2, twist: 1.1, tw0: 0.3, dim: 0.7, taper: 0.9 };
-  function profile(points, out, row) {
+  var LEVELS = 10;
+
+  /* Helligkeit je Farbkanal über den Höhenwinkel, noch ohne Rundung. */
+  function profile(points) {
+    var ch = [new Float32Array(ENV_W), new Float32Array(ENV_W), new Float32Array(ENV_W)];
     var j = 0;
     for (var i = 0; i < ENV_W; i++) {
       var deg = (i / (ENV_W - 1)) * 180 - 90;
@@ -164,18 +186,37 @@
       var v = a[1] + (b[1] - a[1]) * f;
       /* Am Horizont ist das Licht eine Spur wärmer, sonst leicht kühl. */
       var warm = Math.exp(-Math.pow((deg - 3) / 7, 2));
-      var o = (row * ENV_W + i) * 4;
-      out[o] = Math.round(255 * Math.min(1, v * (0.985 + 0.035 * warm)));
-      out[o + 1] = Math.round(255 * Math.min(1, v * (0.992 + 0.004 * warm)));
-      out[o + 2] = Math.round(255 * Math.min(1, v * (1.02 - 0.075 * warm)));
-      out[o + 3] = 255;
+      ch[0][i] = Math.min(1, v * (0.985 + 0.035 * warm));
+      ch[1][i] = Math.min(1, v * (0.992 + 0.004 * warm));
+      ch[2][i] = Math.min(1, v * (1.02 - 0.075 * warm));
     }
+    return ch;
   }
 
+  /* Gleitender Mittelwert über 2 * half + 1 Werte, an den Enden fortgesetzt. */
+  function box(src, half) {
+    var n = src.length, pad = half + 1, pre = new Float64Array(n + 2 * pad + 1);
+    for (var i = 0; i < n + 2 * pad; i++) pre[i + 1] = pre[i] + src[Math.min(n - 1, Math.max(0, i - pad))];
+    var out = new Float32Array(n), size = 2 * half + 1;
+    for (var k = 0; k < n; k++) out[k] = (pre[k + pad + half + 1] - pre[k + pad - half]) / size;
+    return out;
+  }
+
+  /* Je Stufe doppelt so breit gefiltert: Stufe L mittelt über etwa 2^L Texel. */
   function envPixels() {
-    var data = new Uint8Array(ENV_W * 2 * 4);
-    profile(HINTEN, data, 0);
-    profile(VORN, data, 1);
+    var data = new Uint8Array(ENV_W * LEVELS * 2 * 4);
+    [HINTEN, VORN].forEach(function (points, side) {
+      var base = profile(points);
+      for (var L = 0; L < LEVELS; L++) {
+        var half = Math.max(0, Math.round(Math.pow(2, L) * 0.354 - 0.5));
+        var row = (side * LEVELS + L) * ENV_W;
+        for (var c = 0; c < 3; c++) {
+          var vals = half > 0 ? box(box(base[c], half), half) : base[c];
+          for (var i = 0; i < ENV_W; i++) data[(row + i) * 4 + c] = Math.round(255 * vals[i]);
+        }
+        for (var i2 = 0; i2 < ENV_W; i2++) data[(row + i2) * 4 + 3] = 255;
+      }
+    });
     return data;
   }
 
@@ -209,7 +250,7 @@
     tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ENV_W, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, envPixels());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ENV_W, LEVELS * 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, envPixels());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -322,11 +363,11 @@
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     /* Wird das Gerät zu langsam, sinkt die Auflösung schrittweise. */
-    if (!calm && !idle && quality > 0.5) {
+    if (!calm && !idle && quality > 0.7) {
       frames++;
       if (dt > 0.034) slow++;
       if (frames >= 90) {
-        if (slow > 45) { quality = Math.max(0.5, quality * 0.75); measure(); }
+        if (slow > 45) { quality = Math.max(0.7, quality * 0.8); measure(); }
         frames = 0; slow = 0;
       }
     }
